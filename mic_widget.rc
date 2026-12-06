@@ -7,17 +7,19 @@ PRODUCTVERSION 1,0,0,0
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
-    BLOCK "041904B0"
+    BLOCK "040904B0"
     BEGIN
-      VALUE "FileDescription", "Mic Widget - индикатор микрофона"
+      VALUE "CompanyName", "diju-dev"
+      VALUE "FileDescription", "MicWidget - microphone mute indicator"
       VALUE "ProductName", "MicWidget"
       VALUE "FileVersion", "1.0.0"
       VALUE "ProductVersion", "1.0.0"
+      VALUE "LegalCopyright", "(c) 2026 diju-dev. MIT License."
       VALUE "OriginalFilename", "mic_widget.exe"
     END
   END
   BLOCK "VarFileInfo"
   BEGIN
-    VALUE "Translation", 0x419, 1200
+    VALUE "Translation", 0x409, 1200
   END
 END

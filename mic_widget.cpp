@@ -589,9 +589,22 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 
     case WM_LBUTTONDOWN:
         if (!g_set.locked) {
-            ReleaseCapture();
-            SendMessageW(h, WM_NCLBUTTONDOWN, HTCAPTION, 0);   // системное перетаскивание
-            SavePos();
+            // Короткий клик переключает микрофон, перетаскивание двигает виджет.
+            // DragDetect ждёт, пока мышь сдвинется за порог (тогда — перетаскивание)
+            // или кнопку отпустят на месте (тогда — клик).
+            POINT sp; GetCursorPos(&sp);
+            if (DragDetect(h, sp)) {
+                // догнать мышь на пройденный порог, чтобы виджет шёл точно за курсором
+                POINT cp; GetCursorPos(&cp);
+                RECT wr; GetWindowRect(h, &wr);
+                SetWindowPos(h, NULL, wr.left + cp.x - sp.x, wr.top + cp.y - sp.y, 0, 0,
+                             SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                ReleaseCapture();
+                SendMessageW(h, WM_NCLBUTTONDOWN, HTCAPTION, 0);   // системное перетаскивание
+                SavePos();
+            } else if (g_set.clickToggle) {
+                ToggleMute();
+            }
         } else {
             SetCapture(h);
         }
@@ -608,8 +621,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         ShowMenu();
         return 0;
     case WM_SETCURSOR:
-        SetCursor(LoadCursorW(NULL, !g_set.locked ? IDC_SIZEALL
-                                   : (g_set.clickToggle && g_hasDev ? IDC_HAND : IDC_ARROW)));
+        // Рука — если клик что-то сделает; иначе стрелки (можно двигать) или обычный курсор
+        SetCursor(LoadCursorW(NULL, (g_set.clickToggle && g_hasDev) ? IDC_HAND
+                                   : (!g_set.locked ? IDC_SIZEALL : IDC_ARROW)));
         return TRUE;
     case WM_MOUSEACTIVATE:
         return MA_NOACTIVATE;
@@ -680,7 +694,8 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, LPWSTR, int) {
     if (FAILED(CoInitializeEx(NULL, COINIT_APARTMENTTHREADED))) return 1;
 
     bool firstRun = !LoadSettings();
-    if (firstRun) { SetAutostart(true); SaveSettings(); }
+    // Автозапуск не включаем сами: пользователь включает его в меню
+    if (firstRun) SaveSettings();
     else FixAutostartPath();
 
     WNDCLASSEXW wc; ZeroMemory(&wc, sizeof(wc));

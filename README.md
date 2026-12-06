@@ -1,35 +1,67 @@
 # <img src="docs/widget-s1-on.png" width="48" align="center" alt=""> MicWidget
 
-A tiny always-on-top widget for Windows 10/11 that shows whether your microphone is on or muted — and toggles it with a click.
+**Never talk into a muted mic again — or forget to mute it.**
+A tiny always-on-top button for Windows 10/11 that shows whether your microphone is on and mutes it with one click.
 
-Маленький виджет для Windows 10/11 поверх всех окон: показывает, включён ли микрофон, и переключает его кликом. [Описание на русском ниже](#русский).
+[Русская версия](README.ru.md)
 
-![MicWidget states on dark and light backgrounds](docs/widget-states.png)
+<p align="center">
+  <img src="docs/demo-en.png" width="480" alt="Clicking the widget mutes and unmutes the microphone">
+</p>
+
+<p align="center">
+  <a href="https://github.com/diju-dev/MicWidget/releases/latest/download/mic_widget.exe"><b>⬇ Download mic_widget.exe</b></a>
+  <br>
+  <sub>Windows 10/11 x64 · ~200 KB · no installation · <a href="../../releases">all releases</a></sub>
+</p>
+
+## Why MicWidget
+
+- **Works with every app at once** — Zoom, Teams, Discord, Google Meet, OBS and the rest. It mutes the microphone in Windows itself, so every program hears silence.
+- **Always in sight** — a small round button on top of all windows, so you always know if you're live.
+- **Private** — it never records or listens to audio and never connects to the internet. It only reads and flips the Windows mute switch.
+- **Tiny** — one ~200 KB file. No installer, no admin rights, no background services.
+
+## Quick start
+
+1. [Download](https://github.com/diju-dev/MicWidget/releases/latest/download/mic_widget.exe) and run `mic_widget.exe`.
+2. Drag the widget wherever you like.
+3. Click it to mute or unmute. Right-click for settings.
+
+> [!NOTE]
+> **“Windows protected your PC”?** The program isn't code-signed (a certificate costs hundreds of dollars a year for a free project), so SmartScreen warns about it the first time. Click **More info → Run anyway**. You can compare the file with the SHA-256 hash in the [release notes](../../releases) or [build it yourself](#build-from-source).
 
 ## Features
 
-- Shows the state of the default recording device in real time (Core Audio notifications, no polling lag)
-- Left-click toggles mute (when position is locked), drag to move (when unlocked)
-- Two icon styles, 4 sizes, opacity 30–100 %
-- Survives Win+D, stays on top, remembers its position, handles multiple monitors and per-monitor DPI
-- Follows the light/dark Windows theme in its menu
-- Optional start with Windows
-- UI in 8 languages: English, 简体中文, Español, Deutsch, Français, Português (Brasil), Русский, 日本語
-- Single ~200 KB exe, pure WinAPI, no dependencies, no admin rights
+- Shows the live state of your default microphone — including mutes made elsewhere (Windows settings, other apps)
+- Switches automatically when the default microphone in Windows changes
+- Click to toggle, drag to move; lock the position to avoid accidental moves
+- 2 icon styles, 4 sizes, opacity from 30 to 100 %
+- Stays on top, survives Win+D, remembers its position, works with multiple monitors and display scaling
+- Menu follows the Windows light/dark theme
+- 8 languages: English, 简体中文, Español, Deutsch, Français, Português (Brasil), Русский, 日本語
+- Optional start with Windows — off by default, turn it on in the menu
+
+![Both icon styles, on and muted, on dark and light backgrounds](docs/widget-states.png)
 
 All settings live in the right-click menu:
 
 <img src="docs/menu-en.png" width="257" alt="MicWidget context menu">
 
-## Install
+## FAQ
 
-Download `mic_widget.exe` from [Releases](../../releases) and run it. Right-click the widget for settings.
+**Does it mute only one app?**
+No. It mutes the default recording device in Windows, so all apps are muted at once. Apps with their own mute button (Discord, Zoom) won't show it as their own mute, but they receive no sound.
 
-Settings are stored in `HKCU\Software\MicWidget`; autostart uses `HKCU\...\Run`. To uninstall: turn off “Start with Windows” in the menu, choose Exit, delete the exe.
+**Is there a keyboard shortcut?**
+Not yet.
+
+**How do I uninstall it?**
+Right-click → turn off “Start with Windows” → Exit, then delete the exe. Settings are kept in the registry under `HKCU\Software\MicWidget`; delete that key to remove them too.
 
 ## Build from source
 
-Requires [WinLibs](https://winlibs.com/) (MinGW-w64 GCC):
+For developers. Requires [WinLibs](https://winlibs.com/) (MinGW-w64 GCC):
 
 ```powershell
 winget install --id BrechtSanders.WinLibs.POSIX.UCRT -e
@@ -37,20 +69,7 @@ winget install --id BrechtSanders.WinLibs.POSIX.UCRT -e
 .\build.ps1 -Run     # build and restart the widget
 ```
 
-## Русский
-
-**MicWidget** — круглый индикатор микрофона поверх всех окон.
-
-- Сразу показывает, включён ли микрофон по умолчанию
-- Если положение закреплено, левый клик включает и выключает микрофон, если нет — виджет можно перетаскивать
-- Два вида иконки, 4 размера, прозрачность от 30 до 100 %
-- Не прячется по Win+D, запоминает положение, корректно работает с несколькими мониторами и разным масштабом
-- Может запускаться вместе с Windows
-- Все настройки открываются правой кнопкой мыши
-
-<img src="docs/menu-ru.png" width="298" alt="Контекстное меню MicWidget">
-
-Сборка: `.\build.ps1` (нужен WinLibs, см. выше).
+Pure WinAPI + Core Audio in a single C++ file ([mic_widget.cpp](mic_widget.cpp)), no third-party libraries. The state is updated by Core Audio notifications, with a slow poll as a safety net.
 
 ## License
 

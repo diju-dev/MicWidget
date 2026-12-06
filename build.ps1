@@ -16,6 +16,14 @@ if (-not (Get-Command g++ -ErrorAction SilentlyContinue)) {
 
 New-Item -ItemType Directory -Force build | Out-Null
 
+# Запущенный exe заблокирован для записи — при -Run закрываем виджет до сборки
+if ($Run) {
+    Get-Process mic_widget -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -eq (Join-Path $PSScriptRoot 'build\mic_widget.exe') } |
+        Stop-Process -Force
+    Start-Sleep -Milliseconds 300
+}
+
 # Ресурсы (иконка, манифест, версия). .rc в UTF-8 -> кодовая страница 65001
 windres -c 65001 -O coff mic_widget.rc -o build\mic_widget.res
 if ($LASTEXITCODE) { throw 'windres завершился с ошибкой' }
@@ -45,7 +53,7 @@ $size = [math]::Round((Get-Item build\mic_widget.exe).Length / 1KB)
 Write-Host "OK: build\mic_widget.exe ($size KB)"
 
 if ($Run) {
-    Get-Process mic_widget -ErrorAction SilentlyContinue | Stop-Process -Force
+    Get-Process mic_widget -ErrorAction SilentlyContinue | Stop-Process -Force   # другая копия, если была
     Start-Sleep -Milliseconds 300
     Start-Process (Resolve-Path build\mic_widget.exe)
     Write-Host 'Виджет перезапущен из build\'
