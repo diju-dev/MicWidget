@@ -1,0 +1,13 @@
+# Сборка
+build/
+*.exe
+*.res
+*.o
+*.obj
+
+# Локальные служебные файлы
+graphify-out/
+.claude/
+*.log
+.env
+.env.*
