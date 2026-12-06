@@ -1,8 +1,10 @@
-# MicWidget
+# <img src="docs/widget-s1-on.png" width="48" align="center" alt=""> MicWidget
 
 A tiny always-on-top widget for Windows 10/11 that shows whether your microphone is on or muted — and toggles it with a click.
 
 Маленький виджет для Windows 10/11 поверх всех окон: показывает, включён ли микрофон, и переключает его кликом. [Описание на русском ниже](#русский).
+
+![MicWidget states on dark and light backgrounds](docs/widget-states.png)
 
 ## Features
 
@@ -14,6 +16,10 @@ A tiny always-on-top widget for Windows 10/11 that shows whether your microphone
 - Optional start with Windows
 - UI in 8 languages: English, 简体中文, Español, Deutsch, Français, Português (Brasil), Русский, 日本語
 - Single ~200 KB exe, pure WinAPI, no dependencies, no admin rights
+
+All settings live in the right-click menu:
+
+<img src="docs/menu-en.png" width="257" alt="MicWidget context menu">
 
 ## Install
 
@@ -41,6 +47,8 @@ winget install --id BrechtSanders.WinLibs.POSIX.UCRT -e
 - Не прячется по Win+D, запоминает положение, корректно работает с несколькими мониторами и разным масштабом
 - Может запускаться вместе с Windows
 - Все настройки открываются правой кнопкой мыши
+
+<img src="docs/menu-ru.png" width="298" alt="Контекстное меню MicWidget">
 
 Сборка: `.\build.ps1` (нужен WinLibs, см. выше).
 
