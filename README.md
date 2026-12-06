@@ -12,7 +12,7 @@ A tiny always-on-top button for Windows 10/11 that shows whether your microphone
 <p align="center">
   <a href="https://github.com/diju-dev/MicWidget/releases/latest/download/mic_widget.exe"><b>⬇ Download mic_widget.exe</b></a>
   <br>
-  <sub>Windows 10/11 x64 · ~200 KB · no installation · <a href="../../releases">all releases</a></sub>
+  <sub>Windows 10/11 x64 · no installation · <a href="../../releases">all releases</a></sub>
 </p>
 
 ## Why MicWidget
@@ -20,7 +20,7 @@ A tiny always-on-top button for Windows 10/11 that shows whether your microphone
 - **Works with every app at once** — Zoom, Teams, Discord, Google Meet, OBS and the rest. It mutes the microphone in Windows itself, so every program hears silence.
 - **Always in sight** — a small round button on top of all windows, so you always know if you're live.
 - **Private** — it never records or listens to audio and never connects to the internet. It only reads and flips the Windows mute switch.
-- **Tiny** — one ~200 KB file. No installer, no admin rights, no background services.
+- **Just one file** — no installer, no admin rights, no background services.
 
 ## Quick start
 

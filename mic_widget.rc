@@ -2,8 +2,8 @@
 1 ICON "mic_widget.ico"
 1 RT_MANIFEST "mic_widget.manifest"
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION 1,1,0,0
+PRODUCTVERSION 1,1,0,0
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
@@ -12,8 +12,8 @@ BEGIN
       VALUE "CompanyName", "diju-dev"
       VALUE "FileDescription", "MicWidget - microphone mute indicator"
       VALUE "ProductName", "MicWidget"
-      VALUE "FileVersion", "1.0.0"
-      VALUE "ProductVersion", "1.0.0"
+      VALUE "FileVersion", "1.1.0"
+      VALUE "ProductVersion", "1.1.0"
       VALUE "LegalCopyright", "(c) 2026 diju-dev. MIT License."
       VALUE "OriginalFilename", "mic_widget.exe"
     END
