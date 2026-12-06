@@ -26,7 +26,7 @@ A tiny always-on-top button for Windows 10/11 that shows whether your microphone
 
 1. [Download](https://github.com/diju-dev/MicWidget/releases/latest/download/mic_widget.exe) and run `mic_widget.exe`.
 2. Drag the widget wherever you like.
-3. Click it to mute or unmute. Right-click for settings.
+3. Click it to mute or unmute — or set a hotkey. Right-click for settings.
 
 > [!NOTE]
 > **“Windows protected your PC”?** The program isn't code-signed (a certificate costs hundreds of dollars a year for a free project), so SmartScreen warns about it the first time. Click **More info → Run anyway**. You can compare the file with the SHA-256 hash in the [release notes](../../releases) or [build it yourself](#build-from-source).
@@ -36,6 +36,7 @@ A tiny always-on-top button for Windows 10/11 that shows whether your microphone
 - Shows the live state of your default microphone — including mutes made elsewhere (Windows settings, other apps)
 - Switches automatically when the default microphone in Windows changes
 - Click to toggle, drag to move; lock the position to avoid accidental moves
+- Global hotkey that works in any app: pick Scroll Lock, Pause or Ctrl+Alt+M, or press your own combination. Scroll Lock keeps its keyboard light off
 - 2 icon styles, 4 sizes, opacity from 30 to 100 %
 - Stays on top, survives Win+D, remembers its position, works with multiple monitors and display scaling
 - Menu follows the Windows light/dark theme
@@ -54,7 +55,7 @@ All settings live in the right-click menu:
 No. It mutes the default recording device in Windows, so all apps are muted at once. Apps with their own mute button (Discord, Zoom) won't show it as their own mute, but they receive no sound.
 
 **Is there a keyboard shortcut?**
-Not yet.
+Yes. Right-click → Hotkey, then pick one from the list or choose “Press a key…” and press any key or combination. If another program already uses it, MicWidget tells you so.
 
 **How do I uninstall it?**
 Right-click → turn off “Start with Windows” → Exit, then delete the exe. Settings are kept in the registry under `HKCU\Software\MicWidget`; delete that key to remove them too.

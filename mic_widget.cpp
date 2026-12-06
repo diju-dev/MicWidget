@@ -23,15 +23,27 @@ static const GUID kIID_IUnknown = {0x00000000,0x0000,0x0000,{0xC0,0x00,0x00,0x00
 // ---------------------------------------------------------------- constants
 #define WM_APP_MUTE    (WM_APP + 1)
 #define WM_APP_REBIND  (WM_APP + 2)
+#define WM_APP_CAPKEY  (WM_APP + 3)   // окно выбора клавиши: wParam = vk, lParam = 1 нажата / 0 отпущена
+#define WM_APP_CAPEND  (WM_APP + 4)
 
 enum { TMR_REBIND = 1, TMR_POLL = 2, TMR_GUARD = 3 };
+enum { HK_ID = 1 };
 enum {
     IDM_TOGGLE = 100, IDM_LOCK, IDM_CLICK, IDM_AUTOSTART, IDM_EXIT,
     IDM_SIZE0 = 200, IDM_SIZE1, IDM_SIZE2, IDM_SIZE3,
     IDM_STYLE0 = 300, IDM_STYLE1,
     IDM_OPAC0 = 400,   // + индекс в kOpacity
-    IDM_LANG_AUTO = 500, IDM_LANG0 = 501   // + индекс языка
+    IDM_LANG_AUTO = 500, IDM_LANG0 = 501,  // + индекс языка
+    IDM_HK_NONE = 600, IDM_HK_PRESET0 = 601,   // + индекс в kHkPresets
+    IDM_HK_CUSTOM = 650, IDM_HK_PRESS = 651
 };
+
+// Готовые варианты горячей клавиши (модификаторы MOD_*, код клавиши)
+struct HkPreset { UINT mod, vk; };
+static const HkPreset kHkPresets[] = {
+    {0, VK_SCROLL}, {0, VK_PAUSE}, {MOD_CONTROL | MOD_ALT, 'M'}
+};
+static const int kHkPresetCount = sizeof(kHkPresets) / sizeof(kHkPresets[0]);
 
 static const wchar_t* kRegKey  = L"Software\\MicWidget";
 static const wchar_t* kRunKey  = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -42,7 +54,8 @@ static const int kSizes[4] = {28, 36, 48, 64};   // диаметр в логич
 enum {
     S_NOMIC, S_STAT_ON, S_STAT_OFF, S_TURN_ON, S_TURN_OFF, S_LOCK, S_CLICK, S_STYLE, S_SIZE,
     S_OPACITY, S_AUTOSTART, S_EXIT, S_LANGUAGE, S_LANG_AUTO,
-    S_SIZE0, S_SIZE1, S_SIZE2, S_SIZE3, S_STYLE0, S_STYLE1, S_COUNT
+    S_SIZE0, S_SIZE1, S_SIZE2, S_SIZE3, S_STYLE0, S_STYLE1,
+    S_HOTKEY, S_HK_NONE, S_HK_PRESS, S_HK_PROMPT, S_HK_ESC, S_HK_NEEDMOD, S_HK_BUSY, S_COUNT
 };
 enum { L_EN, L_ZH, L_ES, L_DE, L_FR, L_PT, L_RU, L_JA, L_COUNT };
 static const wchar_t* kLangNames[L_COUNT] = {
@@ -52,35 +65,51 @@ static const wchar_t* const kStr[L_COUNT][S_COUNT] = {
   { L"Microphone not found", L"Microphone: on", L"Microphone: off", L"Turn microphone on", L"Turn microphone off",
     L"Lock position", L"Left-click toggles microphone", L"Icon style", L"Size", L"Opacity", L"Start with Windows",
     L"Exit", L"Language", L"System default", L"Small", L"Medium", L"Large", L"Extra large",
-    L"Style 1: microphone icon", L"Style 2: circle / ring" },
+    L"Style 1: microphone icon", L"Style 2: circle / ring",
+    L"Hotkey", L"None", L"Press a key…", L"Press a key or a key combination",
+    L"Esc — cancel", L"Add Ctrl, Alt or Win to this key", L"Already used by another program" },
   { L"未找到麦克风", L"麦克风：已开启", L"麦克风：已关闭", L"开启麦克风", L"关闭麦克风",
     L"锁定位置", L"左键单击切换麦克风", L"图标样式", L"大小", L"不透明度", L"开机时启动",
     L"退出", L"语言", L"跟随系统", L"小", L"中", L"大", L"特大",
-    L"样式 1：麦克风图标", L"样式 2：圆形 / 圆环" },
+    L"样式 1：麦克风图标", L"样式 2：圆形 / 圆环",
+    L"快捷键", L"无", L"按下按键…", L"请按下按键或组合键",
+    L"Esc — 取消", L"请为此键加上 Ctrl、Alt 或 Win", L"已被其他程序占用" },
   { L"Micrófono no encontrado", L"Micrófono: activado", L"Micrófono: desactivado", L"Activar micrófono", L"Desactivar micrófono",
     L"Bloquear posición", L"Clic izquierdo activa/desactiva el micrófono", L"Estilo del icono", L"Tamaño", L"Opacidad", L"Iniciar con Windows",
     L"Salir", L"Idioma", L"Predeterminado del sistema", L"Pequeño", L"Mediano", L"Grande", L"Muy grande",
-    L"Estilo 1: icono de micrófono", L"Estilo 2: círculo / anillo" },
+    L"Estilo 1: icono de micrófono", L"Estilo 2: círculo / anillo",
+    L"Tecla de acceso rápido", L"Ninguna", L"Pulsar una tecla…", L"Pulsa una tecla o una combinación de teclas",
+    L"Esc — cancelar", L"Añade Ctrl, Alt o Win a esta tecla", L"Ya la usa otro programa" },
   { L"Kein Mikrofon gefunden", L"Mikrofon: ein", L"Mikrofon: aus", L"Mikrofon einschalten", L"Mikrofon ausschalten",
     L"Position fixieren", L"Mikrofon per Linksklick umschalten", L"Symbolstil", L"Größe", L"Deckkraft", L"Mit Windows starten",
     L"Beenden", L"Sprache", L"Systemstandard", L"Klein", L"Mittel", L"Groß", L"Sehr groß",
-    L"Stil 1: Mikrofonsymbol", L"Stil 2: Kreis / Ring" },
+    L"Stil 1: Mikrofonsymbol", L"Stil 2: Kreis / Ring",
+    L"Tastenkürzel", L"Keins", L"Taste drücken…", L"Drücken Sie eine Taste oder Tastenkombination",
+    L"Esc — abbrechen", L"Ctrl (Strg), Alt oder Win zu dieser Taste hinzufügen", L"Wird bereits von einem anderen Programm verwendet" },
   { L"Aucun microphone trouvé", L"Microphone : activé", L"Microphone : désactivé", L"Activer le microphone", L"Désactiver le microphone",
     L"Verrouiller la position", L"Clic gauche pour activer/désactiver le micro", L"Style de l’icône", L"Taille", L"Opacité", L"Lancer au démarrage de Windows",
     L"Quitter", L"Langue", L"Langue du système", L"Petite", L"Moyenne", L"Grande", L"Très grande",
-    L"Style 1 : icône de microphone", L"Style 2 : cercle / anneau" },
+    L"Style 1 : icône de microphone", L"Style 2 : cercle / anneau",
+    L"Raccourci clavier", L"Aucun", L"Appuyer sur une touche…", L"Appuyez sur une touche ou une combinaison de touches",
+    L"Échap — annuler", L"Ajoutez Ctrl, Alt ou Win à cette touche", L"Déjà utilisé par un autre programme" },
   { L"Microfone não encontrado", L"Microfone: ligado", L"Microfone: desligado", L"Ligar microfone", L"Desligar microfone",
     L"Travar posição", L"Clique esquerdo liga/desliga o microfone", L"Estilo do ícone", L"Tamanho", L"Opacidade", L"Iniciar com o Windows",
     L"Sair", L"Idioma", L"Padrão do sistema", L"Pequeno", L"Médio", L"Grande", L"Muito grande",
-    L"Estilo 1: ícone de microfone", L"Estilo 2: círculo / anel" },
+    L"Estilo 1: ícone de microfone", L"Estilo 2: círculo / anel",
+    L"Tecla de atalho", L"Nenhuma", L"Pressionar uma tecla…", L"Pressione uma tecla ou uma combinação de teclas",
+    L"Esc — cancelar", L"Adicione Ctrl, Alt ou Win a esta tecla", L"Já está em uso por outro programa" },
   { L"Микрофон не найден", L"Микрофон: включён", L"Микрофон: выключен", L"Включить микрофон", L"Выключить микрофон",
     L"Закрепить положение", L"Вкл/выкл микрофон левым кликом", L"Вид иконки", L"Размер", L"Прозрачность", L"Запускать при старте Windows",
     L"Выход", L"Язык", L"Как в системе", L"Маленький", L"Средний", L"Большой", L"Очень большой",
-    L"Вариант 1: значок микрофона", L"Вариант 2: круг / кольцо" },
+    L"Вариант 1: значок микрофона", L"Вариант 2: круг / кольцо",
+    L"Горячая клавиша", L"Нет", L"Нажать клавишу…", L"Нажмите клавишу или сочетание клавиш",
+    L"Esc — отмена", L"Добавьте к этой клавише Ctrl, Alt или Win", L"Уже занята другой программой" },
   { L"マイクが見つかりません", L"マイク：オン", L"マイク：オフ", L"マイクをオンにする", L"マイクをオフにする",
     L"位置をロック", L"左クリックでマイクを切り替え", L"アイコンのスタイル", L"サイズ", L"不透明度", L"Windows の起動時に開始",
     L"終了", L"言語", L"システムの既定", L"小", L"中", L"大", L"特大",
-    L"スタイル 1：マイクアイコン", L"スタイル 2：円 / リング" },
+    L"スタイル 1：マイクアイコン", L"スタイル 2：円 / リング",
+    L"ショートカットキー", L"なし", L"キーを押して設定…", L"キーまたはキーの組み合わせを押してください",
+    L"Esc — キャンセル", L"このキーに Ctrl、Alt、Win のいずれかを追加してください", L"他のプログラムで使用中です" },
 };
 static const int kOpacity[8] = {100, 90, 80, 70, 60, 50, 40, 30};   // %
 
@@ -90,8 +119,9 @@ struct Settings {
     int locked, size, clickToggle;
     int style, opacity;   // style: 0/1, opacity: 30..100 %
     int lang;             // -1 = как в системе
+    UINT hkMod, hkVk;     // горячая клавиша: MOD_* и код клавиши; hkVk = 0 — нет
 };
-static Settings g_set = {0, 0, 0, 0, 1, 1, 0, 100, -1};
+static Settings g_set = {0, 0, 0, 0, 1, 1, 0, 100, -1, 0, 0};
 
 static int SystemLang() {
     switch (PRIMARYLANGID(GetUserDefaultUILanguage())) {
@@ -146,6 +176,8 @@ static bool LoadSettings() {   // false = первый запуск
     if (g_set.size < 0 || g_set.size > 3) g_set.size = 1;
     if (g_set.style < 0 || g_set.style > 1) g_set.style = 0;
     if (g_set.opacity < 30 || g_set.opacity > 100) g_set.opacity = 100;
+    g_set.hkVk        = RegGetDw(k, L"HotkeyVk", 0) & 0xFF;
+    g_set.hkMod       = RegGetDw(k, L"HotkeyMod", 0) & (MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_WIN);
     RegCloseKey(k);
     return true;
 }
@@ -158,6 +190,8 @@ static void SaveSettings() {
     RegSetDw(k, L"Locked", g_set.locked);
     RegSetDw(k, L"Size", g_set.size);
     RegSetDw(k, L"ClickToggle", g_set.clickToggle);
+    RegSetDw(k, L"HotkeyVk", g_set.hkVk);
+    RegSetDw(k, L"HotkeyMod", g_set.hkMod);
     RegSetDw(k, L"Style", g_set.style);
     RegSetDw(k, L"Opacity", g_set.opacity);
     RegSetDw(k, L"Lang", (DWORD)g_set.lang);
@@ -466,6 +500,375 @@ static POINT ValidPos(int x, int y, int w, bool has) {
     return p;
 }
 
+// ---------------------------------------------------------------- горячая клавиша
+static bool g_hkOk;   // клавиша зарегистрирована (false — не выбрана или занята другой программой)
+
+// Меню и окно выбора клавиши делают виджет активным окном. Если он таким и останется,
+// нажатия будут уходить ему, и Windows пропустит первое срабатывание горячей клавиши.
+// Поэтому после них фокус возвращается окну, которое было активным до меню.
+static HWND g_prevFg;
+static void RestoreForeground() {
+    HWND w = g_prevFg;
+    g_prevFg = NULL;
+    if (!w || w == g_hwnd || !IsWindow(w)) w = GetShellWindow();   // иначе — рабочий стол
+    if (w) SetForegroundWindow(w);
+}
+
+// Scroll Lock, Caps Lock и Num Lock через RegisterHotKey всё равно переключали бы лампочку на
+// клавиатуре. Поэтому их ловит низкоуровневый хук и не пропускает дальше: лампочка не меняется.
+static HHOOK g_lockHook;
+static bool  g_lockDown;                     // клавиша зажата (гасим автоповтор и отпускание)
+static const ULONG_PTR kOwnInput = 0x4D57;   // метка наших собственных нажатий (SendInput)
+
+static bool IsLockKey(UINT vk) { return vk == VK_SCROLL || vk == VK_CAPITAL || vk == VK_NUMLOCK; }
+
+static UINT HeldMods() {
+    UINT m = 0;
+    if (GetAsyncKeyState(VK_CONTROL) < 0) m |= MOD_CONTROL;
+    if (GetAsyncKeyState(VK_MENU) < 0)    m |= MOD_ALT;
+    if (GetAsyncKeyState(VK_SHIFT) < 0)   m |= MOD_SHIFT;
+    if (GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0) m |= MOD_WIN;
+    return m;
+}
+
+static LRESULT CALLBACK LockHook(int code, WPARAM wp, LPARAM lp) {
+    if (code == HC_ACTION) {
+        const KBDLLHOOKSTRUCT* k = (const KBDLLHOOKSTRUCT*)lp;
+        if (k->vkCode == g_set.hkVk && k->dwExtraInfo != kOwnInput) {
+            bool down = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN;
+            if (down) {
+                if (g_lockDown) return 1;
+                if (HeldMods() == g_set.hkMod) {
+                    g_lockDown = true;
+                    PostMessageW(g_hwnd, WM_HOTKEY, HK_ID, 0);
+                    return 1;
+                }
+            } else if (g_lockDown) {
+                g_lockDown = false;
+                return 1;
+            }
+        }
+    }
+    return CallNextHookEx(NULL, code, wp, lp);
+}
+
+static void ReleaseHotkey() {
+    UnregisterHotKey(g_hwnd, HK_ID);
+    if (g_lockHook) { UnhookWindowsHookEx(g_lockHook); g_lockHook = NULL; }
+    g_lockDown = false;
+    g_hkOk = false;
+}
+
+static void ApplyHotkey() {
+    ReleaseHotkey();
+    if (!g_set.hkVk) return;
+    if (!IsLockKey(g_set.hkVk)) {
+        g_hkOk = RegisterHotKey(g_hwnd, HK_ID, g_set.hkMod | MOD_NOREPEAT, g_set.hkVk) != FALSE;
+        return;
+    }
+    g_lockHook = SetWindowsHookExW(WH_KEYBOARD_LL, LockHook, GetModuleHandleW(NULL), 0);
+    g_hkOk = g_lockHook != NULL;
+    // если лампочка уже горит — погасить её одним нажатием (хук его пропустит по метке)
+    if (g_hkOk && (GetKeyState(g_set.hkVk) & 1)) {
+        INPUT in[2]; ZeroMemory(in, sizeof(in));
+        for (int i = 0; i < 2; ++i) {
+            in[i].type = INPUT_KEYBOARD;
+            in[i].ki.wVk = (WORD)g_set.hkVk;
+            in[i].ki.wScan = (WORD)MapVirtualKeyW(g_set.hkVk, MAPVK_VK_TO_VSC);
+            in[i].ki.dwFlags = (g_set.hkVk == VK_NUMLOCK ? KEYEVENTF_EXTENDEDKEY : 0) | (i ? KEYEVENTF_KEYUP : 0);
+            in[i].ki.dwExtraInfo = kOwnInput;
+        }
+        SendInput(2, in, sizeof(INPUT));
+    }
+}
+
+// Названия клавиш — свои, а не GetKeyNameText: та зависит от раскладки (Ctrl+Alt+M превратилась бы в Ctrl+Alt+Ь)
+static void KeyName(UINT vk, wchar_t* out) {
+    if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) { out[0] = (wchar_t)vk; out[1] = 0; return; }
+    if (vk >= VK_F1 && vk <= VK_F24)         { wsprintfW(out, L"F%d", vk - VK_F1 + 1); return; }
+    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) { wsprintfW(out, L"Num %d", vk - VK_NUMPAD0); return; }
+    static const struct { UINT vk; const wchar_t* n; } names[] = {
+        {VK_SCROLL, L"Scroll Lock"}, {VK_PAUSE, L"Pause"}, {VK_CANCEL, L"Break"}, {VK_SPACE, L"Space"},
+        {VK_RETURN, L"Enter"}, {VK_TAB, L"Tab"}, {VK_BACK, L"Backspace"}, {VK_ESCAPE, L"Esc"},
+        {VK_INSERT, L"Insert"}, {VK_DELETE, L"Delete"}, {VK_HOME, L"Home"}, {VK_END, L"End"},
+        {VK_PRIOR, L"Page Up"}, {VK_NEXT, L"Page Down"}, {VK_LEFT, L"←"}, {VK_RIGHT, L"→"},
+        {VK_UP, L"↑"}, {VK_DOWN, L"↓"}, {VK_NUMLOCK, L"Num Lock"}, {VK_CAPITAL, L"Caps Lock"},
+        {VK_SNAPSHOT, L"Print Screen"}, {VK_APPS, L"Menu"}, {VK_CLEAR, L"Clear"},
+        {VK_MULTIPLY, L"Num *"}, {VK_ADD, L"Num +"}, {VK_SUBTRACT, L"Num -"}, {VK_DECIMAL, L"Num ."},
+        {VK_DIVIDE, L"Num /"},
+        {VK_OEM_1, L";"}, {VK_OEM_PLUS, L"="}, {VK_OEM_COMMA, L","}, {VK_OEM_MINUS, L"-"},
+        {VK_OEM_PERIOD, L"."}, {VK_OEM_2, L"/"}, {VK_OEM_3, L"`"}, {VK_OEM_4, L"["},
+        {VK_OEM_5, L"\\"}, {VK_OEM_6, L"]"}, {VK_OEM_7, L"'"}, {VK_OEM_102, L"\\"},
+        {VK_MEDIA_PLAY_PAUSE, L"Play/Pause"}, {VK_MEDIA_NEXT_TRACK, L"Next Track"},
+        {VK_MEDIA_PREV_TRACK, L"Previous Track"}, {VK_MEDIA_STOP, L"Stop"},
+        {VK_VOLUME_MUTE, L"Volume Mute"}, {VK_VOLUME_DOWN, L"Volume Down"}, {VK_VOLUME_UP, L"Volume Up"},
+        {VK_BROWSER_BACK, L"Browser Back"}, {VK_BROWSER_FORWARD, L"Browser Forward"},
+        {VK_BROWSER_REFRESH, L"Browser Refresh"}, {VK_BROWSER_STOP, L"Browser Stop"},
+        {VK_BROWSER_SEARCH, L"Browser Search"}, {VK_BROWSER_FAVORITES, L"Browser Favorites"},
+        {VK_BROWSER_HOME, L"Browser Home"}, {VK_LAUNCH_MAIL, L"Mail"},
+        {VK_LAUNCH_MEDIA_SELECT, L"Media"}, {VK_LAUNCH_APP1, L"App 1"}, {VK_LAUNCH_APP2, L"App 2"},
+    };
+    for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
+        if (names[i].vk == vk) { lstrcpyW(out, names[i].n); return; }
+    wsprintfW(out, L"0x%02X", vk);
+}
+
+static void ComboName(UINT mod, UINT vk, wchar_t* out) {   // out: не меньше 64 символов
+    out[0] = 0;
+    if (mod & MOD_CONTROL) lstrcatW(out, L"Ctrl+");
+    if (mod & MOD_ALT)     lstrcatW(out, L"Alt+");
+    if (mod & MOD_SHIFT)   lstrcatW(out, L"Shift+");
+    if (mod & MOD_WIN)     lstrcatW(out, L"Win+");
+    wchar_t k[32]; KeyName(vk, k);
+    lstrcatW(out, k);
+}
+
+// Клавиши, которые можно занять без Ctrl/Alt/Win: они не нужны для набора текста
+static bool FreeKey(UINT vk) {
+    return (vk >= VK_F1 && vk <= VK_F24) || vk == VK_PAUSE || vk == VK_SCROLL || vk == VK_CANCEL ||
+           (vk >= VK_BROWSER_BACK && vk <= VK_LAUNCH_APP2);
+}
+
+static UINT ModBit(UINT vk) {
+    switch (vk) {
+    case VK_CONTROL: case VK_LCONTROL: case VK_RCONTROL: return MOD_CONTROL;
+    case VK_MENU:    case VK_LMENU:    case VK_RMENU:    return MOD_ALT;
+    case VK_SHIFT:   case VK_LSHIFT:   case VK_RSHIFT:   return MOD_SHIFT;
+    case VK_LWIN:    case VK_RWIN:                       return MOD_WIN;
+    }
+    return 0;
+}
+
+// --- окно «Нажмите клавишу…»
+// Пока оно открыто, низкоуровневый хук забирает себе все нажатия (в т.ч. Win, Alt+Tab),
+// чтобы выбираемое сочетание не сработало в других программах. Закрывается по Esc,
+// клику мимо, потере фокуса или через 30 секунд без нажатий.
+static HWND  g_capWnd;
+static HHOOK g_capHook;
+static UINT  g_capMods;              // зажатые сейчас модификаторы
+static UINT  g_capTryMod, g_capTryVk; // последнее отвергнутое сочетание
+static int   g_capState;             // 0 — ждём, 1 — нужен модификатор, 2 — занято
+static HFONT g_capFont[3];
+
+static LRESULT CALLBACK CapHook(int code, WPARAM wp, LPARAM lp) {
+    if (code == HC_ACTION && g_capWnd) {
+        const KBDLLHOOKSTRUCT* k = (const KBDLLHOOKSTRUCT*)lp;
+        if (k->vkCode != VK_PACKET && k->vkCode < 0xFF) {
+            bool down = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN;
+            PostMessageW(g_capWnd, WM_APP_CAPKEY, k->vkCode, down ? 1 : 0);
+        }
+        return 1;   // нажатие дальше не идёт
+    }
+    return CallNextHookEx(NULL, code, wp, lp);
+}
+
+// Закрыть окно выбора и включить клавишу из настроек (новую или прежнюю, если выбор отменён)
+static void EndCapture() {
+    if (g_capHook) { UnhookWindowsHookEx(g_capHook); g_capHook = NULL; }
+    if (g_capWnd)  { HWND w = g_capWnd; g_capWnd = NULL; RestoreForeground(); DestroyWindow(w); }
+    for (int i = 0; i < 3; ++i) if (g_capFont[i]) { DeleteObject(g_capFont[i]); g_capFont[i] = NULL; }
+    ApplyHotkey();
+    EnsureOnTop();
+}
+
+// Сочетание запоминается при нажатии, а применяется, когда отпущены все его клавиши:
+// если зарегистрировать клавишу, пока она зажата, Windows пропускает первое её срабатывание.
+static bool g_capPending;   // сочетание выбрано, ждём отпускания
+static bool g_capVkHeld;
+
+static void OnCapKey(UINT vk, bool down) {
+    SetTimer(g_capWnd, 1, 30000, NULL);
+    if (UINT mb = ModBit(vk)) {
+        if (down) { g_capMods |= mb; if (!g_capPending) g_capState = 0; } else g_capMods &= ~mb;
+    } else if (down) {
+        if (vk == VK_ESCAPE && !g_capMods) { EndCapture(); return; }
+        if (g_capPending) return;                         // автоповтор
+        g_capTryMod = g_capMods; g_capTryVk = vk;
+        if (!FreeKey(vk) && !IsLockKey(vk) && !(g_capMods & (MOD_CONTROL | MOD_ALT | MOD_WIN))) {
+            g_capState = 1;
+        } else {
+            g_capState = 3; g_capPending = true; g_capVkHeld = true;
+        }
+    } else if (vk == g_capTryVk) {
+        g_capVkHeld = false;
+    }
+    if (g_capPending && !g_capVkHeld && !g_capMods) {
+        g_capPending = false;
+        // свободна ли клавиша: пробная регистрация (Lock-клавиши ловит хук, им проверка не нужна)
+        bool ok = IsLockKey(g_capTryVk);
+        if (!ok && RegisterHotKey(g_hwnd, HK_ID, g_capTryMod | MOD_NOREPEAT, g_capTryVk)) {
+            UnregisterHotKey(g_hwnd, HK_ID);
+            ok = true;
+        }
+        if (ok) {
+            g_set.hkMod = g_capTryMod; g_set.hkVk = g_capTryVk;
+            SaveSettings();
+            EndCapture();
+            return;
+        }
+        g_capState = 2;
+    }
+    InvalidateRect(g_capWnd, NULL, FALSE);
+}
+
+static bool LightTheme() {
+    HKEY k; DWORD v = 1;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                      0, KEY_READ, &k) == ERROR_SUCCESS) {
+        v = RegGetDw(k, L"AppsUseLightTheme", 1);
+        RegCloseKey(k);
+    }
+    return v != 0;
+}
+
+static void PaintCapture(HWND h) {
+    PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps);
+    RECT rc; GetClientRect(h, &rc);
+    const bool light = LightTheme();
+    const COLORREF bg = light ? RGB(249, 249, 249) : RGB(43, 43, 43);
+    const COLORREF fg = light ? RGB(26, 26, 26) : RGB(240, 240, 240);
+    const COLORREF dim = light ? RGB(96, 96, 96) : RGB(170, 170, 170);
+    const COLORREF err = light ? RGB(196, 43, 28) : RGB(255, 125, 110);
+    HBRUSH b = CreateSolidBrush(bg); FillRect(dc, &rc, b); DeleteObject(b);
+    HBRUSH fb = CreateSolidBrush(light ? RGB(200, 200, 200) : RGB(85, 85, 85)); FrameRect(dc, &rc, fb); DeleteObject(fb);
+    SetBkMode(dc, TRANSPARENT);
+
+    const int pad = MulDiv(16, (int)g_dpi, 96), gap = MulDiv(8, (int)g_dpi, 96);
+    wchar_t mid[80];
+    if (g_capState) ComboName(g_capTryMod, g_capTryVk, mid);
+    else {
+        mid[0] = 0;
+        if (g_capMods & MOD_CONTROL) lstrcatW(mid, L"Ctrl+");
+        if (g_capMods & MOD_ALT)     lstrcatW(mid, L"Alt+");
+        if (g_capMods & MOD_SHIFT)   lstrcatW(mid, L"Shift+");
+        if (g_capMods & MOD_WIN)     lstrcatW(mid, L"Win+");
+        lstrcatW(mid, L"…");
+    }
+    const wchar_t* lines[3] = {T(S_HK_PROMPT), mid,
+                               g_capState == 1 ? T(S_HK_NEEDMOD) : g_capState == 2 ? T(S_HK_BUSY) : T(S_HK_ESC)};
+    const bool bad = g_capState == 1 || g_capState == 2;
+    const COLORREF cols[3] = {fg, bad ? err : fg, bad ? err : dim};
+    int y = pad;
+    for (int i = 0; i < 3; ++i) {
+        HGDIOBJ of = SelectObject(dc, g_capFont[i]);
+        TEXTMETRICW tm; GetTextMetricsW(dc, &tm);
+        RECT r = {pad, y, rc.right - pad, y + tm.tmHeight};
+        SetTextColor(dc, cols[i]);
+        DrawTextW(dc, lines[i], -1, &r, DT_CENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+        SelectObject(dc, of);
+        y += tm.tmHeight + gap;
+    }
+    EndPaint(h, &ps);
+}
+
+static LRESULT CALLBACK CapProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+    case WM_APP_CAPKEY:
+        if (g_capWnd == h) OnCapKey((UINT)wp, lp != 0);
+        return 0;
+    case WM_ACTIVATE:
+        if (LOWORD(wp) == WA_INACTIVE) PostMessageW(h, WM_APP_CAPEND, 0, 0);
+        return 0;
+    case WM_APP_CAPEND: case WM_TIMER: case WM_LBUTTONDOWN: case WM_RBUTTONDOWN:
+        if (g_capWnd == h) EndCapture();
+        return 0;
+    case WM_PAINT:
+        PaintCapture(h);
+        return 0;
+    case WM_ERASEBKGND:
+        return 1;
+    }
+    return DefWindowProcW(h, msg, wp, lp);
+}
+
+static void StartCapture() {
+    if (g_capWnd) return;
+    static bool registered = false;
+    HINSTANCE hi = GetModuleHandleW(NULL);
+    if (!registered) {
+        WNDCLASSEXW wc; ZeroMemory(&wc, sizeof(wc));
+        wc.cbSize = sizeof(wc);
+        wc.style = CS_DROPSHADOW;
+        wc.lpfnWndProc = CapProc;
+        wc.hInstance = hi;
+        wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
+        wc.lpszClassName = L"MicWidgetKeyWnd";
+        RegisterClassExW(&wc);
+        registered = true;
+    }
+    ReleaseHotkey();   // чтобы текущая клавиша тоже попала в выбор
+    g_capMods = g_capTryMod = g_capTryVk = 0; g_capState = 0; g_capPending = g_capVkHeld = false;
+
+    const int sizes[3] = {14, 22, 12};
+    for (int i = 0; i < 3; ++i)
+        g_capFont[i] = CreateFontW(-MulDiv(sizes[i], (int)g_dpi, 96), 0, 0, 0, i == 1 ? FW_SEMIBOLD : FW_NORMAL,
+                                   0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    // размер — по самой длинной из возможных строк
+    HDC dc = GetDC(NULL);
+    int w = MulDiv(300, (int)g_dpi, 96), h = 0;
+    const int pad = MulDiv(16, (int)g_dpi, 96), gap = MulDiv(8, (int)g_dpi, 96);
+    const wchar_t* probe[3][3] = {{T(S_HK_PROMPT), NULL, NULL},
+                                  {L"Ctrl+Alt+Shift+Win+Page Down", NULL, NULL},
+                                  {T(S_HK_ESC), T(S_HK_NEEDMOD), T(S_HK_BUSY)}};
+    for (int i = 0; i < 3; ++i) {
+        HGDIOBJ of = SelectObject(dc, g_capFont[i]);
+        TEXTMETRICW tm; GetTextMetricsW(dc, &tm);
+        h += tm.tmHeight + (i < 2 ? gap : 0);
+        for (int j = 0; j < 3 && probe[i][j]; ++j) {
+            SIZE s; GetTextExtentPoint32W(dc, probe[i][j], lstrlenW(probe[i][j]), &s);
+            if (s.cx + 2 * pad > w) w = s.cx + 2 * pad;
+        }
+        SelectObject(dc, of);
+    }
+    ReleaseDC(NULL, dc);
+    h += 2 * pad;
+
+    // под виджетом, а если не помещается — над ним
+    RECT wr; GetWindowRect(g_hwnd, &wr);
+    MONITORINFO mi; mi.cbSize = sizeof(mi);
+    GetMonitorInfoW(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+    int x = (wr.left + wr.right) / 2 - w / 2;
+    int y = wr.bottom + MulDiv(4, (int)g_dpi, 96);
+    if (y + h > mi.rcWork.bottom) y = wr.top - h - MulDiv(4, (int)g_dpi, 96);
+    if (x + w > mi.rcWork.right) x = mi.rcWork.right - w;
+    if (x < mi.rcWork.left) x = mi.rcWork.left;
+    if (y < mi.rcWork.top) y = mi.rcWork.top;
+
+    g_capWnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"MicWidgetKeyWnd", L"MicWidget",
+                               WS_POPUP, x, y, w, h, NULL, NULL, hi, NULL);   // без владельца: после закрытия фокус уходит не на виджет
+    if (!g_capWnd) { EndCapture(); return; }
+    // скруглённые углы в Windows 11 (в Windows 10 функция просто ничего не сделает)
+    typedef HRESULT (WINAPI *FnDwm)(HWND, DWORD, LPCVOID, DWORD);
+    if (HMODULE dwm = LoadLibraryExW(L"dwmapi.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
+        if (FnDwm set = (FnDwm)GetProcAddress(dwm, "DwmSetWindowAttribute")) {
+            DWORD round = 2;   // DWMWCP_ROUND
+            set(g_capWnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &round, sizeof(round));
+        }
+    }
+    g_capHook = SetWindowsHookExW(WH_KEYBOARD_LL, CapHook, hi, 0);
+    if (!g_capHook) { EndCapture(); return; }
+    ShowWindow(g_capWnd, SW_SHOW);
+    SetForegroundWindow(g_capWnd);
+    SetTimer(g_capWnd, 1, 30000, NULL);
+}
+
+// Выбор из меню: готовый вариант или «нет». Если клавиша занята — сказать и вернуть прежнюю.
+static void SetHotkey(UINT mod, UINT vk) {
+    UINT oldMod = g_set.hkMod, oldVk = g_set.hkVk;
+    g_set.hkMod = mod; g_set.hkVk = vk;
+    ApplyHotkey();
+    if (vk && !g_hkOk) {
+        wchar_t name[64], msg[256];
+        ComboName(mod, vk, name);
+        wsprintfW(msg, L"%s — %s", name, T(S_HK_BUSY));
+        MessageBoxW(g_hwnd, msg, L"MicWidget", MB_OK | MB_ICONWARNING | MB_TOPMOST);
+        g_set.hkMod = oldMod; g_set.hkVk = oldVk;
+        ApplyHotkey();
+        return;
+    }
+    SaveSettings();
+}
+
 // ---------------------------------------------------------------- тёмная/светлая тема меню
 // Системное меню Windows 10 (1809+) / 11 следует теме Windows. Недокументированные функции uxtheme
 // загружаются по ординалам; если их нет, меню просто остаётся светлым.
@@ -518,6 +921,31 @@ static void ShowMenu() {
         AppendMenuW(om, MF_STRING | (g_set.opacity == kOpacity[i] ? MF_CHECKED : 0), IDM_OPAC0 + i, t);
     }
 
+    // Горячая клавиша: «нет», готовые варианты, своя (если выбрана) и «Нажать клавишу…»
+    if (g_set.hkVk && !g_hkOk) ApplyHotkey();   // вдруг другая программа её уже отпустила
+    HMENU hm = CreatePopupMenu();
+    wchar_t hkName[64] = L"", hkTitle[128], item[128];
+    if (g_set.hkVk) ComboName(g_set.hkMod, g_set.hkVk, hkName);
+    AppendMenuW(hm, MF_STRING | (!g_set.hkVk ? MF_CHECKED : 0), IDM_HK_NONE, T(S_HK_NONE));
+    AppendMenuW(hm, MF_SEPARATOR, 0, NULL);
+    bool custom = g_set.hkVk != 0;
+    for (int i = 0; i < kHkPresetCount; ++i) {
+        bool cur = g_set.hkVk == kHkPresets[i].vk && g_set.hkMod == kHkPresets[i].mod;
+        if (cur) custom = false;
+        ComboName(kHkPresets[i].mod, kHkPresets[i].vk, item);
+        if (cur && !g_hkOk) { lstrcatW(item, L"  — "); lstrcatW(item, T(S_HK_BUSY)); }
+        AppendMenuW(hm, MF_STRING | (cur ? MF_CHECKED : 0), IDM_HK_PRESET0 + i, item);
+    }
+    AppendMenuW(hm, MF_SEPARATOR, 0, NULL);
+    if (custom) {
+        lstrcpyW(item, hkName);
+        if (!g_hkOk) { lstrcatW(item, L"  — "); lstrcatW(item, T(S_HK_BUSY)); }
+        AppendMenuW(hm, MF_STRING | MF_CHECKED, IDM_HK_CUSTOM, item);
+    }
+    AppendMenuW(hm, MF_STRING, IDM_HK_PRESS, T(S_HK_PRESS));
+    if (g_set.hkVk) wsprintfW(hkTitle, L"%s: %s", T(S_HOTKEY), hkName);
+    else lstrcpyW(hkTitle, T(S_HOTKEY));
+
     const wchar_t* status = !g_hasDev ? T(S_NOMIC) : (g_muted ? T(S_STAT_OFF) : T(S_STAT_ON));
     AppendMenuW(m, MF_STRING | MF_GRAYED, 0, status);
     AppendMenuW(m, MF_STRING | (g_hasDev ? 0 : MF_GRAYED), IDM_TOGGLE,
@@ -525,6 +953,7 @@ static void ShowMenu() {
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     AppendMenuW(m, MF_STRING | (g_set.locked ? MF_CHECKED : 0), IDM_LOCK, T(S_LOCK));
     AppendMenuW(m, MF_STRING | (g_set.clickToggle ? MF_CHECKED : 0), IDM_CLICK, T(S_CLICK));
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)hm, hkTitle);
     AppendMenuW(m, MF_POPUP, (UINT_PTR)stm, T(S_STYLE));
     AppendMenuW(m, MF_POPUP, (UINT_PTR)sm, T(S_SIZE));
     AppendMenuW(m, MF_POPUP, (UINT_PTR)om, T(S_OPACITY));
@@ -534,6 +963,7 @@ static void ShowMenu() {
     AppendMenuW(m, MF_STRING, IDM_EXIT, T(S_EXIT));
 
     POINT pt; GetCursorPos(&pt);
+    g_prevFg = GetForegroundWindow();
     SetForegroundWindow(g_hwnd);
     UINT cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, pt.x, pt.y, 0, g_hwnd, NULL);
     PostMessageW(g_hwnd, WM_NULL, 0, 0);
@@ -545,6 +975,8 @@ static void ShowMenu() {
     case IDM_CLICK:     g_set.clickToggle = !g_set.clickToggle; SaveSettings(); break;
     case IDM_AUTOSTART: SetAutostart(!AutostartEnabled()); break;
     case IDM_EXIT:      DestroyWindow(g_hwnd); break;
+    case IDM_HK_NONE:   SetHotkey(0, 0); break;
+    case IDM_HK_PRESS:  StartCapture(); return;   // фокус и EnsureOnTop — после закрытия окна выбора
     default:
         if (cmd >= IDM_SIZE0 && cmd <= IDM_SIZE3) {
             g_set.size = (int)(cmd - IDM_SIZE0);
@@ -559,8 +991,11 @@ static void ShowMenu() {
         } else if (cmd >= IDM_OPAC0 && cmd < IDM_OPAC0 + 8) {
             g_set.opacity = kOpacity[cmd - IDM_OPAC0];
             Render(); SaveSettings();
+        } else if (cmd >= IDM_HK_PRESET0 && cmd < (UINT)(IDM_HK_PRESET0 + kHkPresetCount)) {
+            SetHotkey(kHkPresets[cmd - IDM_HK_PRESET0].mod, kHkPresets[cmd - IDM_HK_PRESET0].vk);
         }
     }
+    RestoreForeground();
     EnsureOnTop();
 }
 
@@ -577,6 +1012,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_APP_REBIND:
         SetTimer(h, TMR_REBIND, 300, NULL);   // схлопываем пачку событий
+        return 0;
+    case WM_HOTKEY:
+        if (wp == HK_ID) ToggleMute();
         return 0;
     case WM_TIMER:
         if (wp == TMR_REBIND) { KillTimer(h, TMR_REBIND); BindAudio(); }
@@ -637,6 +1075,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_SYSCOMMAND:
         if ((wp & 0xFFF0) == SC_MINIMIZE || (wp & 0xFFF0) == SC_CLOSE) return 0;
+        if ((wp & 0xFFF0) == SC_KEYMENU) return 0;   // у виджета нет меню по Alt
         break;
     case WM_SIZE:
         if (wp == SIZE_MINIMIZED) ShowWindow(h, SW_RESTORE);
@@ -716,6 +1155,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, LPWSTR, int) {
     g_dpi = GetWindowDpi(g_hwnd);
     InitThemeMenus(g_hwnd);
     BindAudio();   // при неудаче таймер повторит попытку
+    ApplyHotkey(); // если занята — в меню будет пометка
 
     // первый рендер, затем корректная позиция
     {
